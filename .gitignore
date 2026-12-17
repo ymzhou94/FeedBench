@@ -12,3 +12,11 @@ results/
 *.cer
 *.pem
 *.key
+.gradle/
+.kotlin/
+.cxx/
+/entry/libs/arm64-v8a/libkn.so
+/entry/src/main/cpp/include/libkn_api.h
+*.ftrace
+*.data
+wave-stacks.txt

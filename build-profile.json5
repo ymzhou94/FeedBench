@@ -2,10 +2,11 @@
   "app": {
     "products": [{
       "name": "default",
-      "compileSdkVersion": "26.0.0",
-      "compatibleSdkVersion": "26.0.0",
-      "targetSdkVersion": "26.0.0",
-      "runtimeOS": "OpenHarmony"
+      "compileSdkVersion": "6.0.2(22)",
+      "compatibleSdkVersion": "6.0.2(22)",
+      "targetSdkVersion": "6.0.2(22)",
+      "runtimeOS": "HarmonyOS",
+      "buildOption": { "strictMode": { "useNormalizedOHMUrl": true } }
     }],
     "buildModeSet": [{ "name": "release" }, { "name": "debug" }]
   },

@@ -1,1 +1,13 @@
-{"apiType":"stageMode","targets":[{"name":"default"}]}
+{
+  "apiType": "stageMode",
+  "buildOption": {
+    "externalNativeOptions": {
+      "path": "./src/main/cpp/CMakeLists.txt",
+      "abiFilters": ["arm64-v8a"]
+    }
+  },
+  "buildOptionSet": [
+    { "name": "debug", "nativeLib": { "debugSymbol": { "strip": false } } }
+  ],
+  "targets": [{ "name": "default" }]
+}

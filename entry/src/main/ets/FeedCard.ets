@@ -65,7 +65,7 @@ export struct FeedCard {
         }.fontSize(15).lineHeight(21).maxLines(2).fontColor(Color.White)
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       if (this.browsing && this.active && !this.paused && this.playing) {
-        PlaybackBadge({ postId: this.post.id })
+        PlaybackBadge({ post: this.post })
       }
     }.width('100%').padding({ left: 16, right: 14, top: 10 })
     .hitTestBehavior(HitTestMode.None)

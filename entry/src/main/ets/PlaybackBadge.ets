@@ -1,6 +1,26 @@
 import { displaySync, drawing } from '@kit.ArkGraphics2D'
+import { hilog } from '@kit.PerformanceAnalysisKit'
 import { DrawContext, FrameNode, NodeController, RenderNode, UIContext } from '@kit.ArkUI'
-import { POSTS } from './Feed'
+import { Post } from './Feed'
+import { TAG } from './Workload'
+import { ArkUIViewController, Compose } from '@cpf-kmp-cmp/compose'
+import { createWave } from 'libentry.so'
+
+@Component
+struct ComposeWave {
+  @Require @Prop animated: boolean
+  private controller?: ArkUIViewController
+
+  aboutToAppear(): void {
+    this.controller = createWave(this.animated)
+  }
+
+  build() {
+    Stack() {
+      Compose({ controller: this.controller, rotationParticipant: false })
+    }.width(42).height(20)
+  }
+}
 
 // Only this small canvas records new drawing commands on an animated frame.
 class Wave extends RenderNode {
@@ -42,68 +62,81 @@ class WaveController extends NodeController {
   }
 }
 
-// Keep cover rotation on the JSView rerender path seen in the reference trace.
 @Component
-export struct PlaybackBadge {
-  @Require @Prop postId: number
-  private sync: displaySync.DisplaySync = displaySync.create()
+struct ArkWave {
+  @Require @Prop animated: boolean
   private controller: WaveController = new WaveController()
+  private sync: displaySync.DisplaySync = displaySync.create()
   private epoch: number = -1
-  private slot: number = -1
-  private lastTime: number = -1
-  private anchor: number = 0
-  @State angle: number = 0
-  @State showWave: boolean = false
 
   aboutToAppear(): void {
-    const start = POSTS[this.postId].waveStart
-    this.showWave = start === 0
-    const rate = start === undefined ? 30 : 60
-    this.sync.setExpectedFrameRateRange({ min: rate, max: rate, expected: rate })
-    this.sync.on('frame', (info: displaySync.IntervalInfo) => this.animate(info.timestamp))
+    if (!this.animated) {
+      return
+    }
+    this.sync.setExpectedFrameRateRange({ min: 60, max: 120, expected: 90 })
+    this.sync.on('frame', (info: displaySync.IntervalInfo) => {
+      if (this.epoch < 0) {
+        this.epoch = info.timestamp
+      }
+      this.controller.wave.phase = (info.timestamp - this.epoch) * 5e-9
+      this.controller.wave.invalidate()
+    })
     this.sync.start()
   }
 
   aboutToDisappear(): void {
-    this.sync.stop()
-    this.sync.off('frame')
-  }
-
-  private animate(timestamp: number): void {
-    if (this.epoch < 0) {
-      this.epoch = timestamp
-    }
-    const seconds = (timestamp - this.epoch) / 1e9
-    const frame = Math.floor(seconds * 30 + 0.04)
-    if (frame !== this.slot) {
-      this.slot = frame
-      this.angle = (frame % 300) * 1.2
-    }
-    const post = POSTS[this.postId]
-    if (this.lastTime !== post.elapsed) {
-      this.lastTime = post.elapsed
-      this.anchor = seconds
-    }
-    // The player reports whole seconds. Interpolate just the half-second in between.
-    if (seconds - this.anchor >= 0.5 && post.progress === this.lastTime && this.lastTime < post.duration) {
-      post.progress = this.lastTime + 0.5
-    }
-    if (this.showWave) {
-      this.controller.wave.phase = seconds * 5
-      this.controller.wave.invalidate()
-    } else if (post.waveStart !== undefined && post.elapsed >= post.waveStart) {
-      this.showWave = true
+    if (this.animated) {
+      this.sync.stop()
+      this.sync.off('frame')
     }
   }
 
   build() {
+    NodeContainer(this.controller).width(42).height(20)
+  }
+}
+
+@ComponentV2
+export struct PlaybackBadge {
+  @Require @Param post: Post
+  private compose: boolean = AppStorage.get<Record<string, number>>('options')!.compose !== 0
+  private timer: number = -1
+  @Local angle: number = 0
+
+  aboutToAppear(): void {
+    hilog.info(0, TAG, 'WAVE clip=%{public}d compose=%{public}d animated=%{public}d',
+      this.post.id, this.compose ? 1 : 0, this.post.animatedWave ? 1 : 0)
+    this.scheduleProgress()
+  }
+
+  aboutToDisappear(): void {
+    clearTimeout(this.timer)
+  }
+
+  // Interpolate the half-second between whole-second player updates.
+  @Monitor('post.elapsed')
+  scheduleProgress(): void {
+    clearTimeout(this.timer)
+    const second = this.post.elapsed
+    this.timer = setTimeout(() => {
+      if (this.post.progress === second && second < this.post.duration) {
+        this.post.progress = second + 0.5
+      }
+    }, 500)
+  }
+
+  build() {
     Row({ space: 9 }) {
-      if (this.showWave) {
-        NodeContainer(this.controller).width(42).height(20)
+      if (this.compose) {
+        ComposeWave({ animated: this.post.animatedWave })
+      } else {
+        ArkWave({ animated: this.post.animatedWave })
       }
       Stack() {
-        Image(POSTS[this.postId].cover).width(29).height(29).borderRadius(15).objectFit(ImageFit.Cover)
+        Image(this.post.cover).width(29).height(29).borderRadius(15).objectFit(ImageFit.Cover)
           .rotate({ angle: this.angle })
+          .animation({ duration: 10000, curve: Curve.Linear, iterations: -1 })
+          .onAppear(() => this.angle = 360)
         Row().width(6).height(6).borderRadius(3).backgroundColor('#101015')
       }
       .width(43).height(43).borderRadius(22)
