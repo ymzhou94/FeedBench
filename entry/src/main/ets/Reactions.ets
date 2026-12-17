@@ -1,7 +1,7 @@
 import { BARS, CHAT, Leaf, Workload } from './Workload'
 
-const NAMES: string[] = ['浅蓝', '山野电台', '小北', '风来', 'Momo', '以南', '失眠鲸鱼', '阿城']
-const LINES: string[] = ['刚刚进来，赶上了！', '这个光线好美', '感觉时间都慢下来了', '想在这里多待一会', '今天也来打卡啦',
+export const NAMES: string[] = ['浅蓝', '山野电台', '小北', '风来', 'Momo', '以南', '失眠鲸鱼', '阿城']
+export const LINES: string[] = ['刚刚进来，赶上了！', '这个光线好美', '感觉时间都慢下来了', '想在这里多待一会', '今天也来打卡啦',
   '好安静', '随手截一张都是壁纸', '手机拍的吗？', '在这里等天亮', '这个机位选得好', '太治愈了', '下次一起去吧']
 const INKS: string[] = ['#A9F5DD', '#FFD597', '#C9D9FF', '#FFBAA9']
 
@@ -41,9 +41,9 @@ export struct Reactions {
         .fontWeight(FontWeight.Bold).backgroundColor(INKS[item.id % 4])
         .padding({ left: 5, right: 5, top: 2, bottom: 2 }).borderRadius(5)
       Text() {
-        Span(NAMES[(item.id + Math.floor(item.step / 12)) % NAMES.length] + '  ')
+        Span(NAMES[(item.id + Math.floor((item.step - item.id * 37) / 12)) % NAMES.length] + '  ')
           .fontColor(INKS[item.id % 4]).fontWeight(FontWeight.Medium)
-        Span(LINES[(item.id + Math.floor(item.step / 12)) % LINES.length])
+        Span(LINES[(item.id + Math.floor((item.step - item.id * 37) / 12)) % LINES.length])
       }.fontColor(Color.White).fontSize(13).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .padding({ left: 7, right: 11, top: 6, bottom: 6 }).borderRadius(16)
@@ -57,10 +57,10 @@ export struct Reactions {
       Row().width('100%').height('100%').borderRadius(10)
         .radialGradient({ center: ['50%', '50%'], radius: '50%',
           colors: [[INKS[item.id % 4], 0], ['#00FFFFFF', 1]] })
-        .opacity(item.alpha() * 0.54)
-      Row().height(1).width(2 + 5 * item.alpha()).borderRadius(1).backgroundColor('#DAFFFFFF')
-      Row().width(1).height(3 + 6 * item.alpha()).borderRadius(1).backgroundColor(INKS[item.id % 4])
-      Row().width(2).height(2).borderRadius(1).backgroundColor(Color.White)
+        .opacity(item.alpha() * 0.18)
+      Row().height(1).width(2 + 5 * item.alpha()).borderRadius(1).backgroundColor('#44FFFFFF')
+      Row().width(1).height(3 + 6 * item.alpha()).borderRadius(1).backgroundColor('#45' + INKS[item.id % 4].slice(1))
+      Row().width(2).height(2).borderRadius(1).backgroundColor('#6AFFFFFF')
     }
     .width(9 + item.id % 7).height(9 + item.id % 7)
     .position({ x: (item.id * 73 % 1009) / 10.6 + '%', y: (item.id * 47 % 499) / 5.3 + '%' })
@@ -78,7 +78,7 @@ export struct Reactions {
         .fillColor(['#FF587B', '#FFAF86', '#FFF0CF', '#FF799C'][item.id % 4])
         .width(12 + item.id % 10).height(12 + item.id % 10)
         .rotate({ angle: item.id % 2 === 0 ? 14 : -12 })
-        .translate({ x: -(item.id * 23 % 53) + (this.mixed ? 7 * Math.sin(item.step * 0.18) : 0),
+        .translate({ x: -52 - (item.id * 23 % 53) + (this.mixed ? 7 * Math.sin(item.step * 0.18) : 0),
           y: -((this.mixed ? item.step : item.id * 37) % 97) * 2.95 })
         .opacity(item.alpha())
     } else {
@@ -109,7 +109,7 @@ export struct Reactions {
             this.chat(item)
           }
         }, (item: Leaf) => item.id.toString())
-      }.alignItems(HorizontalAlign.Start).constraintSize({ maxWidth: '79%' }).margin({ bottom: 40 })
+      }.alignItems(HorizontalAlign.Start).constraintSize({ maxWidth: '74%' }).margin({ bottom: 40 })
       Row({ space: 3 }) {
         ForEach(this.bars, (item: Leaf) => {
           if (this.mixed === 2) {

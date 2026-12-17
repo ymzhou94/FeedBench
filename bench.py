@@ -112,7 +112,7 @@ def measure(args):
     (out / ('composer.txt' if unified else 'surface.txt')).write_text(clear + '\n' + stamps, encoding='utf8')
     if 'Timeout exit' not in raw or 'hw-cpu-cycles id:' not in raw:
         raise RuntimeError('hiperf did not complete. Check hiperf.txt.')
-    if (re.search('VIDEO_ERROR|HIDDEN|PAUSE|SWIPE|TUNE', logs) or logs.count('READY') > 1
+    if (re.search('VIDEO_ERROR|HIDDEN|PAUSE|SWIPE|TUNE|MODE browse=', logs) or logs.count('READY') > 1
             or shell(f'pidof {BUNDLE}') != str(app) or shell('pidof render_service') != str(rs)):
         raise RuntimeError('Playback error, interrupted run or process change. Check app.txt.')
     ticks = re.findall(r'TICK ms=(\d+) ticks=(\d+)', logs)

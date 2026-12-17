@@ -2,6 +2,8 @@
 
 面向 OpenHarmony 的 ArkUI 短视频信息流基准。固定节点树，改变每次更新的状态数，观察局部刷新对 ArkUI、RenderService 和 UniRender 线程的影响。IPC 按 CPU 每周期执行的用户态指令数计算。
 
+本分支用于 Orange Pi。HarmonyOS 手机请使用 [Compose 实验分支](https://github.com/ymzhou94/FeedBench/tree/compose)，支持在同一个调试包内比较 ArkUI 和 Compose 的主线程调用栈与 IPC。手机端需自行签名。
+
 [下载签名 HAP](https://github.com/ymzhou94/FeedBench/releases/latest/download/FeedBench.hap) · [SHA-256](https://github.com/ymzhou94/FeedBench/releases/latest/download/FeedBench.hap.sha256) · [发布记录](https://github.com/ymzhou94/FeedBench/releases)
 
 <p>
@@ -26,7 +28,19 @@ python install.py
 
 ## 调节负载
 
-启动后默认循环播放视频，每次更新 1024 项中的 128 项，目标 60 Hz。拖动底部滑杆可实时改变每次更新量，保留节点实例、轮转起点和视频进度。左下角暂停或继续，上下滑动切换场景。点右下角进入面板，通过滑杆和加减按钮调整，点“开始测试”重建场景并重新计时。
+1.2.0 的“推荐”包含 20 条本地作品，上下滑动可循环翻页。顶部可切换分类、查看选集和搜索。右侧可关注、点赞、查看评论、收藏和选集跳转，互动仅保存在本次运行中。底栏中间的按钮暂停或继续。当前页播放视频，相邻页预加载封面。每次只创建一个视频组件。
+
+- **压测**默认每次更新 1024 项中的 128 项，目标 60 Hz。拖动底部滑杆实时改变更新量，保留节点实例、轮转起点和视频进度。点右下角“负载”调整参数，点“开始测试”重建场景并重新计时。
+- **浏览**会移除压测特效并停止批量状态更新。滑杆用于视频定位。视频播放时封面以 30 Hz 为目标旋转，进度条约每半秒更新。海岸和城市另有一个以 60 Hz 为目标的自绘波形，热气球视频在第 5 秒加入波形，其他山野作品仅保留封面动画。波形是模拟动效，视频静音。
+
+点击滑杆上方的“浏览”或“压测”切换。也可从冷启动直接进入浏览模式。接有多台设备时请给下列命令加上 `-t 设备序列号`。
+
+```sh
+hdc shell aa force-stop org.opi.feedbench
+hdc shell aa start -a EntryAbility -b org.opi.feedbench --pi browse 1
+```
+
+比较主线程时请记录模式、视频序号和翻页时刻。浏览模式按需构建和复用视频卡片，用 ArkUI 局部更新和 RenderNode 模拟短视频界面，未接入网络推荐服务或 Compose 运行时。下文的 `bench.py` 使用压测模式。
 
 | 目标 | 在面板上设置 |
 |---|---|
@@ -91,4 +105,4 @@ unset OHOS_TEST_KEY_PASSWORD
 
 ## 测试素材
 
-公开版包含三段程序生成的竖屏动画及其第 1 秒的静帧，均为 480 × 848、MPEG-4 Part 2，应用无需网络。海岸 25 秒、24 fps，雪山与城市各 12 秒、25 fps。公开版与早期内部测试的画面和编码复杂度不同，建议重新采集基线。
+1.2.0 源码包含 20 段程序生成的竖屏动画和对应静帧，均为 480 × 848、MPEG-4 Part 2，应用无需网络。海岸 25 秒、24 fps，雪山与城市各 12 秒、25 fps，新增的 17 段各 10 秒、24 fps。1.1.1 发布包只有前三段。不同版本请分开采集基线。

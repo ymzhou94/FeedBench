@@ -3,27 +3,28 @@ import { hilog } from '@kit.PerformanceAnalysisKit'
 import { Options, TAG, Workload } from '../Workload'
 import { Reactions } from '../Reactions'
 import { LoadPanel } from '../LoadPanel'
-
-const TITLES: string[] = ['海平线上的第一束光', '云层之上的日出', '城市醒着的夜晚']
-const PLACES: string[] = ['海岸线', '雪山之巅', '城市夜航']
-const POSTERS: Resource[] = [$r('app.media.coast'), $r('app.media.summit'), $r('app.media.city')]
-const CLIPS: Resource[] = [$rawfile('coast.mp4'), $rawfile('summit.mp4'), $rawfile('city.mp4')]
+import { CHANNELS, POSTS, Post } from '../Feed'
+import { FeedCard } from '../FeedCard'
+import { FeedSheet } from '../FeedSheet'
 
 @Entry
 @ComponentV2
 struct Index {
   private opt: Options = new Options()
   private sync: displaySync.DisplaySync = displaySync.create()
-  private player: VideoController = new VideoController()
-  private playing: boolean = false
+  private players: VideoController[] = POSTS.map(() => new VideoController())
+  private playing: number = -1
   private epoch: number = -1
   private lastSlot: number = -1
   private report: number = 0
   @Local work?: Workload
   @Local settings: boolean = false
   @Local paused: boolean = false
-  @Local scene: number = 0
-  @Local videoError: boolean = false
+  @Local feed: Post[] = POSTS
+  @Local page: number = 0
+  @Local channel: string = '推荐'
+  @Local sheet: string = ''
+  @Local browsing: boolean = AppStorage.get<Record<string, number>>('options')!.browse === 1
 
   aboutToAppear(): void {
     if (!this.opt.valid()) {
@@ -50,6 +51,9 @@ struct Index {
   }
 
   private run(): void {
+    if (this.browsing) {
+      return
+    }
     this.epoch = -1
     this.lastSlot = -1
     this.report = 0
@@ -58,7 +62,7 @@ struct Index {
 
   private frame(ns: number): void {
     // Let the video start before saturating the UI thread with large batches.
-    if (this.opt.video && !this.playing) {
+    if (this.opt.video && this.playing !== this.current.id) {
       return
     }
     if (this.epoch < 0) {
@@ -83,60 +87,162 @@ struct Index {
     if (this.paused) {
       this.sync.stop()
       if (this.opt.video) {
-        this.player.pause()
+        this.players[this.current.id].pause()
       }
     } else {
       this.run()
       if (this.opt.video) {
-        this.player.start()
+        this.players[this.current.id].start()
       }
     }
   }
 
+  @Computed
+  get current(): Post {
+    return this.feed[this.page]
+  }
+
+  private changeFeed(channel: string, index: number = 0): void {
+    this.channel = channel
+    this.feed = channel === '推荐' ? POSTS : POSTS.filter((post: Post) => post.channel === channel)
+    this.page = index
+    this.sheet = ''
+    hilog.info(0, TAG, 'SWIPE clip=%{public}d', this.feed[index].id)
+  }
+
+  onBackPress(): boolean {
+    if (this.sheet) {
+      this.sheet = ''
+      return true
+    }
+    return false
+  }
+
+  @Builder
+  pages() {
+    Swiper() {
+      Repeat(this.feed).each((row: RepeatItem<Post>) => {
+        FeedCard({
+          post: row.item, index: row.index, count: this.feed.length, browsing: this.browsing,
+          active: this.opt.video === 1 && row.index === this.page, paused: this.paused,
+          controller: this.players[row.item.id],
+          started: (id: number) => this.playing = id,
+          open: (name: string) => this.sheet = name
+        })
+      }).key((post: Post) => post.id.toString()).virtualScroll()
+    }
+    .vertical(true).indicator(false).loop(true).duration(260).cachedCount(1).index(this.page)
+    .width('100%').height('100%')
+    .onChange((index: number) => {
+      if (index !== this.page) {
+        this.page = index
+        hilog.info(0, TAG, 'SWIPE clip=%{public}d', this.feed[index].id)
+      }
+    })
+  }
+
   @Builder
   header() {
-    Row({ space: 10 }) {
-      Image(POSTERS[(this.scene + 1) % 3]).width(42).height(42).borderRadius(21).objectFit(ImageFit.Cover)
-        .border({ width: 1.5, color: Color.White })
-      Column({ space: 2 }) {
-        Text('远方放映室').fontSize(16).fontWeight(FontWeight.Bold).fontColor(Color.White)
-        Text(PLACES[this.scene]).fontSize(12).fontColor('#E5FFFFFF')
-      }.alignItems(HorizontalAlign.Start)
-      Blank()
-      Text(this.paused ? '已暂停' : (this.opt.video ? '视频' : '静帧'))
-        .fontColor('#102920').fontSize(12).fontWeight(FontWeight.Medium)
-        .padding({ left: 10, right: 10, top: 4, bottom: 4 }).backgroundColor('#83F0D2').borderRadius(7)
-    }.width('100%')
-    Text(TITLES[this.scene]).fontSize(23).fontWeight(FontWeight.Bold).fontColor(Color.White).margin({ top: 17 })
+    Row() {
+      Image($r('app.media.feed_list')).width(42).height(42).padding(8)
+        .accessibilityText('全部作品').onClick(() => this.sheet = '全部作品')
+      Row() {
+        ForEach(CHANNELS, (tab: string) => {
+          Column({ space: 5 }) {
+            Text(tab).fontSize(tab === this.channel ? 18 : 16)
+              .fontWeight(tab === this.channel ? FontWeight.Bold : FontWeight.Medium)
+              .fontColor(tab === this.channel ? Color.White : '#CCFFFFFF')
+            Row().height(3).width(20).borderRadius(2)
+              .backgroundColor(tab === this.channel ? Color.White : Color.Transparent)
+          }.layoutWeight(1).height(44).justifyContent(FlexAlign.End).padding({ bottom: 3 })
+          .onClick(() => this.changeFeed(tab))
+        }, (tab: string) => tab)
+      }.layoutWeight(1).constraintSize({ maxWidth: 318 })
+      Image($r('app.media.feed_search')).width(42).height(42).padding(9)
+        .accessibilityText('搜索作品').onClick(() => this.sheet = '搜索')
+    }.width('100%').justifyContent(FlexAlign.SpaceBetween).padding({ left: 8, right: 8 })
+  }
+
+  private switchMode(browsing: boolean): void {
+    if (this.browsing === browsing) {
+      return
+    }
+    this.browsing = browsing
+    hilog.info(0, TAG, 'MODE browse=%{public}d', browsing ? 1 : 0)
+    if (browsing) {
+      this.sync.stop()
+    } else if (!this.paused) {
+      this.run()
+    }
   }
 
   @Builder
   controls() {
-    Slider({ min: 0, max: this.opt.nodes, step: 1, value: this.opt.dirty })
-      .selectedColor('#83F0D2').trackColor('#66FFFFFF').blockColor(Color.White)
-      .accessibilityText('每次更新量')
-      .onChange((value: number) => {
-        if (value !== this.opt.dirty) {
-          this.opt.dirty = value
-          this.work!.setDirty(value, this.opt.spread)
-          hilog.info(0, TAG, 'TUNE dirty=%{public}d', value)
-        }
-      })
-    Row({ space: 10 }) {
-      Button(this.paused ? '继续' : '暂停').height(43).fontSize(15)
-        .backgroundColor('#F0FFFFFF').fontColor('#151922').onClick(() => this.pause())
-      Row({ space: 9 }) {
-        Image($r('app.media.tune')).width(20).height(20)
-        Text(`更新 ${this.opt.dirty}/${this.opt.nodes} · ${this.opt.hz} Hz`)
-          .fontSize(14).fontColor(Color.White).fontWeight(FontWeight.Medium)
-      }.height(43).layoutWeight(1).justifyContent(FlexAlign.Center).borderRadius(24)
-      .backgroundColor('#32FFFFFF').accessibilityText('调整刷新负载')
-      .onClick(() => {
-        this.sync.stop()
-        this.playing = false
-        this.settings = true
-      })
-    }.width('100%').margin({ top: 5 })
+    Row({ space: 6 }) {
+      if (!this.browsing) {
+        Image($r('app.media.tune')).width(15).height(15)
+        Text(`更新 ${this.opt.dirty}/${this.opt.nodes} · ${this.opt.hz} Hz`).fontSize(13).fontColor('#EEFFFFFF')
+      } else if (this.opt.video) {
+        Text(`00:${this.current.elapsed.toString().padStart(2, '0')} / 00:${this.current.duration.toString().padStart(2, '0')}`)
+          .fontSize(13).fontColor('#EEFFFFFF')
+      } else {
+        Text('静帧').fontSize(13).fontColor(Color.White)
+      }
+      Blank()
+      Row() {
+        Text('浏览').fontSize(13).fontColor(this.browsing ? '#83F0D2' : '#ACADB3')
+          .padding(6).onClick(() => this.switchMode(true))
+        Text('压测').fontSize(13).fontColor(this.browsing ? '#ACADB3' : '#83F0D2')
+          .padding(6).onClick(() => this.switchMode(false))
+      }
+    }.width('100%').padding({ left: 16, right: 12 }).height(31)
+    if (this.browsing) {
+      if (this.opt.video && this.current.duration > 0) {
+        Slider({ min: 0, max: this.current.duration, step: 0.5, value: this.current.progress })
+          .selectedColor(Color.White).trackColor('#61FFFFFF').blockColor(Color.White).height(25)
+          .trackThickness(2).blockSize({ width: 9, height: 9 }).accessibilityText('视频进度')
+          .onChange((value: number, mode: SliderChangeMode) => {
+            if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+              this.players[this.current.id].setCurrentTime(value)
+            }
+          })
+      } else {
+        Row().height(25)
+      }
+    } else {
+      Slider({ min: 0, max: this.opt.nodes, step: 1, value: this.opt.dirty })
+        .selectedColor('#83F0D2').trackColor('#61FFFFFF').blockColor(Color.White).height(25)
+        .trackThickness(3).blockSize({ width: 12, height: 12 })
+        .accessibilityText('每次更新量')
+        .onChange((value: number) => {
+          if (value !== this.opt.dirty) {
+            this.opt.dirty = value
+            this.work!.setDirty(value, this.opt.spread)
+            hilog.info(0, TAG, 'TUNE dirty=%{public}d', value)
+          }
+        })
+    }
+    Row() {
+      Text('首页').fontWeight(FontWeight.Bold).fontSize(16).fontColor(Color.White)
+        .layoutWeight(1).height(46).textAlign(TextAlign.Center).onClick(() => this.changeFeed('推荐'))
+      Text('关注').fontSize(15).fontColor('#C9CBD2')
+        .layoutWeight(1).height(46).textAlign(TextAlign.Center).onClick(() => this.sheet = '关注')
+      Stack() {
+        Row().height(31).width(40).borderRadius(10).backgroundColor('#36EFE3').translate({ x: -4 })
+        Row().height(31).width(40).borderRadius(10).backgroundColor('#FF345D').translate({ x: 4 })
+        Image(this.paused ? $r('app.media.feed_play') : $r('app.media.feed_pause'))
+          .objectFit(ImageFit.Contain).width(40).height(31).padding(5).backgroundColor(Color.White).borderRadius(9)
+      }.layoutWeight(1).height(46).onClick(() => this.pause()).accessibilityText(this.paused ? '继续' : '暂停')
+      Text('收藏').fontSize(15).fontColor('#C9CBD2')
+        .layoutWeight(1).height(46).textAlign(TextAlign.Center).onClick(() => this.sheet = '收藏')
+      Text('负载').fontWeight(FontWeight.Medium).fontSize(15).fontColor('#83F0D2')
+        .layoutWeight(1).height(46).textAlign(TextAlign.Center).accessibilityText('调整刷新负载')
+        .onClick(() => {
+          this.sync.stop()
+          this.playing = -1
+          this.settings = true
+        })
+    }.width('100%').backgroundColor('#08090B').padding({ top: 2, bottom: 15 })
   }
 
   build() {
@@ -145,48 +251,30 @@ struct Index {
     } else if (this.settings) {
       LoadPanel({ options: this.opt, start: () => {
         this.work = new Workload(this.opt)
-        this.videoError = false
+        this.browsing = false
         this.settings = false
         this.paused = false
         this.run()
       } })
     } else {
       Stack() {
-        if (this.opt.video && !this.videoError) {
-          Video({ src: CLIPS[this.scene], controller: this.player })
-            .objectFit(ImageFit.Cover).autoPlay(!this.paused).controls(false).loop(true).muted(true)
-            .width('100%').height('100%')
-            .onStart(() => {
-              this.playing = true
-              hilog.info(0, TAG, 'PLAY clip=%{public}d', this.scene)
-            })
-            .onFinish(() => hilog.info(0, TAG, 'END clip=%{public}d', this.scene))
-            .onError(() => {
-              this.videoError = true
-              hilog.error(0, TAG, 'VIDEO_ERROR clip=%{public}d', this.scene)
-            })
-        } else if (!this.opt.video) {
-          Image(POSTERS[this.scene]).objectFit(ImageFit.Cover).width('100%').height('100%')
-        }
+        this.pages()
         Column() {
           this.header()
-          Reactions({ work: this.work, mixed: this.opt.mixed }).layoutWeight(1)
+          if (this.browsing) {
+            Blank().hitTestBehavior(HitTestMode.None)
+          } else {
+            Reactions({ work: this.work, mixed: this.opt.mixed }).layoutWeight(1)
+              .padding({ left: 14, right: 12, top: 15, bottom: 65 }).hitTestBehavior(HitTestMode.None)
+          }
           this.controls()
         }
-        .width('100%').height('100%').alignItems(HorizontalAlign.Start)
-        .padding({ top: 29, bottom: 24, left: 20, right: 20 })
-        .linearGradient({ angle: 180, colors: [['#99040F1A', 0], ['#00040F1A', 0.36],
-          ['#11040F1A', 0.55], ['#F508101C', 1]] })
-        if (this.videoError) {
-          Text('视频播放失败').fontColor(Color.White).backgroundColor('#B42539').padding(12)
+        .width('100%').height('100%').padding({ top: 38 }).hitTestBehavior(HitTestMode.Transparent)
+        if (this.sheet) {
+          FeedSheet({ title: this.sheet, post: this.current, close: () => this.sheet = '',
+            select: (post: Post) => this.changeFeed('推荐', post.id) })
         }
       }.width('100%').height('100%').backgroundColor('#101620')
-      .gesture(PanGesture({ direction: PanDirection.Vertical, distance: 35 })
-        .onActionEnd((event: GestureEvent) => {
-          this.videoError = false
-          hilog.info(0, TAG, 'SWIPE')
-          this.scene = (this.scene + (event.offsetY < 0 ? 1 : 2)) % CLIPS.length
-        }))
     }
   }
 }
