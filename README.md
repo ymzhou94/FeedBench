@@ -2,19 +2,28 @@
 
 在同一个 ARM64 调试包内比较 ArkUI RenderNode 和 Compose Multiplatform 绘制播放音浪时的主线程调用栈、指令数和周期数。视频、翻页、唱片旋转和播放进度共用 ArkUI 实现。Orange Pi 开发板请用 [main 分支](https://github.com/ymzhou94/FeedBench/tree/main)。
 
-## 从源码构建
+## 用 DevEco Studio 构建
 
-本分支使用 HarmonyOS SDK 6.0.2（API 22）、JDK 21、Gradle 8.14，以及 DevEco Studio 自带的 OHPM 和 Hvigor。请将工具加入 PATH，并配置好本机 SDK。首次构建会从依赖仓库下载 Kotlin/Native 和 LLVM。
+[下载 ARM64 工程 ZIP](https://github.com/ymzhou94/FeedBench/releases/download/v1.2.0-compose/FeedBench-1.2.0-DevEco-arm64.zip) · [SHA-256](https://github.com/ymzhou94/FeedBench/releases/download/v1.2.0-compose/FeedBench-1.2.0-DevEco-arm64.zip.sha256)
 
-在仓库根目录执行以下命令。Gradle 任务会把 `libkn.so` 和 `libkn_api.h` 复制到 entry 模块。
+工程 ZIP 和本分支均包含预编译的 ARM64 音浪库与头文件。构建 HAP 无需安装 Gradle 或 Kotlin/Native。
+
+1. 打开包含 `AppScope` 和 `entry` 的工程根目录，安装 HarmonyOS SDK 6.0.2（API 22）及 Native 工具。
+2. 联网同步 OHPM 依赖。项目使用 `@cpf-kmp-cmp/compose` 1.9.2-1.3.0。
+3. 连接 ARM64 手机，在 Signing Configs 中配置自己的调试签名，选择 entry 并点击 Run。请勿提交 DevEco 写入根目录 `build-profile.json5` 的个人签名配置。
+
+在已配置 DevEco 工具的终端也可以生成未签名的 Debug HAP。
 
 ```powershell
 ohpm install
-gradle -p wave installWave
 hvigorw --mode module -p product=default -p module=entry@default -p buildMode=debug assembleHap --no-daemon
 ```
 
-仓库不提供手机签名。安装时在 DevEco Studio 中为目标手机配置本地调试签名，再用 Run 运行应用。请勿提交 DevEco 写入根目录 `build-profile.json5` 的签名配置。修改 Kotlin 代码后需重新运行 `gradle -p wave installWave`，再构建 HAP。仓库里的 `build.sh`、`install.py` 和 `bench.py` 面向开发板。
+## 修改 Kotlin 音浪
+
+只有修改 [Wave.kt](wave/src/ohosArm64Main/kotlin/Wave.kt) 才需要本分支中的 `wave` 工程、JDK 21 和 Gradle 8.14。执行 `gradle -p wave installWave` 可配套更新 `entry/libs/arm64-v8a/libkn.so` 和 `entry/src/main/cpp/include/libkn_api.h`。首次构建会下载 Kotlin/Native 和 LLVM。
+
+预编译库保留函数符号和调用栈展开信息。为移除本机调试路径和源码行号，重新分发前请在仓库根目录运行 Native SDK 的 `llvm-objcopy --strip-debug entry/libs/arm64-v8a/libkn.so`，并核对[第三方声明](THIRD_PARTY_NOTICES.txt)。仓库里的 `build.sh`、`install.py` 和 `bench.py` 面向开发板。
 
 ## 切换绘制路径
 
